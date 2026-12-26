@@ -2,43 +2,69 @@
   "id": "MAT-LIGN-01",
   "titel": "Grafisk løsning af ligninger: x² = 4",
   "niveau": "Matematik C/B",
-  "indledning": {
-    "kode": "IND-01",
-    "tekst": "Når vi skal løse ligningen x² = 4, kan vi se den som et møde mellem to grafer: en parabel y = x² og en vandret linje y = k. I denne øvelse skal du selv finde løsningerne grafisk og undersøge, hvor mange løsninger der findes for forskellige værdier af k."
-  },
-  "simple_oevelser": [
+  "faner": [
     {
-      "kode": "OV-01",
-      "sporgsmal": "Hvad er y-værdien for funktionen f(x) = x², når x = 2 og når x = -2?",
-      "svar": ""
+      "titel": "Opvarmning",
+      "elementer": [
+        {
+          "type": "tekst",
+          "kode": "IND-01",
+          "titel": "Introduktion",
+          "indhold": "Når vi skal løse ligningen x² = 4, kan vi se den som et møde mellem to grafer: en parabel y = x² og en vandret linje y = k.",
+          "sporg_om_navn": true
+        },
+        {
+          "type": "opgave",
+          "kode": "OV-01",
+          "sporgsmal": "Aflæs på grafen herunder: Hvad er y-værdien for f(x) = x², når x = 2 og når x = -2?",
+          "graf": {
+            "udtryk": "x*x",
+            "x_min": -3,
+            "x_max": 3,
+            "y_min": -1,
+            "y_max": 8,
+            "linje_y": 4,
+            "punkter": [[-2, 4], [2, 4]],
+            "bredde": 460,
+            "hoejde": 260
+          }
+        },
+        {
+          "type": "opgave",
+          "kode": "OV-02",
+          "sporgsmal": "Hvordan ser grafen for en konstant funktion y = 4 ud i et koordinatsystem?"
+        }
+      ]
     },
     {
-      "kode": "OV-02",
-      "sporgsmal": "Hvordan ser grafen for en konstant funktion y = 4 ud i et koordinatsystem?",
-      "svar": ""
+      "titel": "Undersøgelse",
+      "elementer": [
+        {
+          "type": "graf_skaering",
+          "titel": "Undersøg skæringen mellem y = x² og y = k",
+          "instruktion": "Træk i skyderen for k, indtil den vandrette linje rammer k = 4. Aflæs x-værdierne til skæringspunkterne.",
+          "k_min": -2,
+          "k_max": 8,
+          "k_start": 1,
+          "facit_numre": [-2, 2]
+        }
+      ]
+    },
+    {
+      "titel": "Sammenfatning & PDF",
+      "elementer": [
+        {
+          "type": "sammenfatning",
+          "sporgsmal": "Forklar med dine egne ord: Hvordan finder man løsningerne til en ligning som f(x) = k ud fra en graf, og hvorfor kan der være 0, 1 eller 2 løsninger?",
+          "pointer": [
+            { "kode": "POINTE-01", "tekst": "Løsningerne til ligningen f(x) = k er x-værdierne til de punkter, hvor grafen for f skærer den vandrette linje y = k." },
+            { "kode": "POINTE-02", "tekst": "For f(x) = x² er der 2 løsninger når k > 0, 1 løsning når k = 0, og 0 løsninger når k < 0." }
+          ]
+        },
+        {
+          "type": "eksport"
+        }
+      ]
     }
-  ],
-  "vaerktoej": {
-    "type": "graf_skaering",
-    "titel": "Undersøg skæringen mellem y = x² og y = k",
-    "instruktion": "Træk i skyderen for k, indtil den vandrette linje rammer k = 4. Aflæs x-værdierne til skæringspunkterne.",
-    "k_min": -2,
-    "k_max": 8,
-    "k_start": 1,
-    "facit_tekst": "-2, 2",
-    "facit_numre": [-2, 2]
-  },
-  "sammenfatning": {
-    "sporgsmal": "Forklar med dine egne ord: Hvordan finder man løsningerne til en ligning som f(x) = k ud fra en graf, og hvorfor kan der være 0, 1 eller 2 løsninger?",
-    "pointer": [
-      {
-        "kode": "POINTE-01",
-        "tekst": "Løsningerne til ligningen f(x) = k er x-værdierne til de punkter, hvor grafen for f skærer den vandrette linje y = k."
-      },
-      {
-        "kode": "POINTE-02",
-        "tekst": "For f(x) = x² er der 2 løsninger når k > 0, 1 løsning når k = 0, og 0 løsninger når k < 0."
-      }
-    ]
-  }
+  ]
 }

@@ -182,4 +182,492 @@ let elevNavn = "";
 const elevSvar = {}; // Gemmer svar pr. element-id
 
 // === BACKUP HVIS oversigt.json ELLER FIL MANGLER ===
-const FALLBACK_
+const FALLBACK_OVELSE = {
+  id: "MAT-LIGN-01",
+  titel: "Grafisk løsning af ligninger: x² = 4",
+  niveau: "Matematik C/B",
+  faner: [
+    {
+      titel: "Opvarmning",
+      elementer: [
+        {
+          type: "tekst",
+          kode: "IND-01",
+          indhold: "Når vi skal løse ligningen x² = 4, kan vi se den som et møde mellem to grafer: en parabel y = x² og en vandret linje y = k."
+        },
+        {
+          type: "opgave",
+          kode: "OV-01",
+          sporgsmal: "Aflæs på grafen herunder: Hvad er y-værdien for f(x) = x², når x = 2 og x = -2?",
+          graf: { udtryk: "x*x", x_min: -3, x_max: 3, y_min: -1, y_max: 8, linje_y: 4, bredde: 460, hoejde: 260 }
+        }
+      ]
+    },
+    {
+      titel: "Undersøgelse",
+      elementer: [
+        {
+          type: "graf_skaering",
+          titel: "Undersøg skæringen mellem y = x² og y = k",
+          instruktion: "Træk i skyderen for k, indtil den vandrette linje rammer k = 4. Aflæs x-værdierne til skæringspunkterne.",
+          k_min: -2, k_max: 8, k_start: 1,
+          facit_numre: [-2, 2]
+        }
+      ]
+    },
+    {
+      titel: "Sammenfatning & PDF",
+      elementer: [
+        {
+          type: "sammenfatning",
+          sporgsmal: "Forklar med dine egne ord: Hvordan finder man løsningerne til f(x) = k ud fra en graf?",
+          pointer: [
+            { kode: "POINTE-01", tekst: "Løsningerne til f(x) = k er x-værdierne til de punkter, hvor grafen skærer y = k." }
+          ]
+        },
+        { type: "eksport" }
+      ]
+    }
+  ]
+};
+
+function badge(kode) {
+  return kode ? `<span class="code-badge">${kode}</span>` : '';
+}
+
+function sikkerEval(udtryk, x) {
+  return Function("x", `"use strict"; return (${udtryk});`)(x);
+}
+
+// === BYG HELE SIDEN DYNAMISK UD FRA JSON ===
+function indlaesOvelse(data) {
+  aktivOvelse = data;
+  document.getElementById('ovelse-titel').textContent = data.titel || 'Øvelse';
+  document.getElementById('ovelse-niveau').textContent =
+    [data.niveau, data.id ? 'ID: ' + data.id : ''].filter(Boolean).join(' • ');
+
+  const tabsEl = document.getElementById('tabs-container');
+  const panelsEl = document.getElementById('panels-container');
+  tabsEl.innerHTML = '';
+  panelsEl.innerHTML = '';
+
+  const faner = data.faner || [];
+  faner.forEach((fane, fIdx) => {
+    const btn = document.createElement('button');
+    btn.className = 'tab-btn' + (fIdx === 0 ? ' active' : '');
+    btn.textContent = `${fIdx + 1}. ${fane.titel}`;
+    btn.onclick = () => {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-panel-${fIdx}`).classList.add('active');
+      btn.classList.add('active');
+    };
+    tabsEl.appendChild(btn);
+
+    const panel = document.createElement('section');
+    panel.id = `tab-panel-${fIdx}`;
+    panel.className = 'tab-panel' + (fIdx === 0 ? ' active' : '');
+
+    (fane.elementer || []).forEach((el, eIdx) => {
+      const uid = `el-${fIdx}-${eIdx}`;
+      const card = document.createElement('div');
+      card.className = 'card';
+      panel.appendChild(card);
+
+      if (el.type === 'tekst') {
+        card.innerHTML = `
+          ${el.titel ? `<h2 style="margin-top:0">${el.titel}</h2>` : ''}
+          <p style="margin-bottom:0">${badge(el.kode)}${el.indhold || ''}</p>
+          ${el.sporg_om_navn ? `
+            <div style="margin-top:1rem;">
+              <label for="elev-navn"><strong>Dit navn (til PDF-rapporten):</strong></label><br>
+              <input type="text" id="elev-navn" value="${elevNavn}" placeholder="Fx Sofie Jensen" style="margin-top:0.35rem; width:260px;">
+            </div>` : ''}
+        `;
+        if (el.sporg_om_navn) {
+          card.querySelector('#elev-navn').addEventListener('input', e => elevNavn = e.target.value);
+        }
+      }
+
+      else if (el.type === 'graf') {
+        const cId = `canvas-${uid}`;
+        card.innerHTML = `
+          ${el.titel ? `<h3 style="margin-top:0">${badge(el.kode)}${el.titel}</h3>` : ''}
+          ${el.instruktion ? `<p>${el.instruktion}</p>` : ''}
+          <canvas id="${cId}" width="${el.bredde || 520}" height="${el.hoejde || 300}"></canvas>
+        `;
+        setTimeout(() => tegnStatiskGraf(cId, el), 0);
+      }
+
+      else if (el.type === 'opgave') {
+        const cId = `canvas-${uid}`;
+        card.innerHTML = `
+          <p style="margin-top:0; margin-bottom:0.5rem;">${badge(el.kode)}<strong>${el.sporgsmal}</strong></p>
+          ${el.graf ? `<canvas id="${cId}" width="${el.graf.bredde || 460}" height="${el.graf.hoejde || 260}"></canvas>` : ''}
+          <textarea id="svar-${uid}" placeholder="Skriv dit svar her..."></textarea>
+        `;
+        if (el.graf) setTimeout(() => tegnStatiskGraf(cId, el.graf), 0);
+        card.querySelector(`#svar-${uid}`).addEventListener('input', e => {
+          elevSvar[uid] = { titel: el.sporgsmal, svar: e.target.value };
+        });
+      }
+
+      else if (el.type === 'graf_skaering') {
+        bygGrafSkaering(card, uid, el);
+      }
+
+      else if (el.type === 'haeldningsfelt') {
+        bygHaeldningsfelt(card, uid, el);
+      }
+
+      else if (el.type === 'sammenfatning') {
+        bygSammenfatning(card, uid, el);
+      }
+
+      else if (el.type === 'eksport') {
+        card.innerHTML = `
+          <h3 style="margin-top:0">${el.titel || 'Samlede noter & eksport'}</h3>
+          <textarea id="noter-${uid}" placeholder="Notér formler, idéer eller spørgsmål til opsamlingen..."></textarea>
+          <div class="actions-bar no-print">
+            <button class="btn" onclick="downloadRapport()">Download rapport (.html m. grafer)</button>
+            <button class="btn btn-secondary" onclick="window.print()">Gem som PDF / Print</button>
+            <button class="btn btn-secondary" onclick="eksportJSON()">Eksportér JSON (Lærer)</button>
+          </div>
+        `;
+        card.querySelector(`#noter-${uid}`).addEventListener('input', e => {
+          elevSvar['samlede-noter'] = { titel: 'Samlede noter', svar: e.target.value };
+        });
+      }
+    });
+
+    panelsEl.appendChild(panel);
+  });
+}
+
+// === TEGN STATISK GRAF (KAN BRUGES OVERALT) ===
+function tegnStatiskGraf(canvasId, cfg) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const xMin = cfg.x_min ?? -4, xMax = cfg.x_max ?? 4;
+  const yMin = cfg.y_min ?? -2, yMax = cfg.y_max ?? 8;
+  const toPxX = x => ((x - xMin) / (xMax - xMin)) * w;
+  const toPxY = y => h - ((y - yMin) / (yMax - yMin)) * h;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Gitter
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+  for (let x = Math.ceil(xMin); x <= xMax; x++) {
+    ctx.beginPath(); ctx.moveTo(toPxX(x), 0); ctx.lineTo(toPxX(x), h); ctx.stroke();
+  }
+  for (let y = Math.ceil(yMin); y <= yMax; y++) {
+    ctx.beginPath(); ctx.moveTo(0, toPxY(y)); ctx.lineTo(w, toPxY(y)); ctx.stroke();
+  }
+
+  // Akser
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+  if (yMin <= 0 && yMax >= 0) {
+    ctx.beginPath(); ctx.moveTo(0, toPxY(0)); ctx.lineTo(w, toPxY(0)); ctx.stroke();
+  }
+  if (xMin <= 0 && xMax >= 0) {
+    ctx.beginPath(); ctx.moveTo(toPxX(0), 0); ctx.lineTo(toPxX(0), h); ctx.stroke();
+  }
+
+  // Vandret hjælpelinje hvis angivet
+  if (typeof cfg.linje_y === 'number') {
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(0, toPxY(cfg.linje_y)); ctx.lineTo(w, toPxY(cfg.linje_y)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Funktion
+  if (cfg.udtryk) {
+    ctx.strokeStyle = cfg.farve || '#2563eb'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    let started = false;
+    for (let px = 0; px <= w; px++) {
+      const x = xMin + (px / w) * (xMax - xMin);
+      const y = sikkerEval(cfg.udtryk, x);
+      if (!Number.isFinite(y)) { started = false; continue; }
+      if (!started) { ctx.moveTo(px, toPxY(y)); started = true; }
+      else ctx.lineTo(px, toPxY(y));
+    }
+    ctx.stroke();
+  }
+
+  // Ekstra markerede punkter: [[x,y], ...]
+  if (Array.isArray(cfg.punkter)) {
+    cfg.punkter.forEach(([px, py]) => {
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.arc(toPxX(px), toPxY(py), 5, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+}
+
+// === INTERAKTIV: GRAF SKÆRING (x^2 = k) ===
+function bygGrafSkaering(card, uid, el) {
+  let k = el.k_start ?? 1;
+  const cId = `canvas-${uid}`;
+  card.innerHTML = `
+    <h2 style="margin-top:0">${badge(el.kode)}${el.titel || 'Undersøg skæring'}</h2>
+    <p>${el.instruktion || ''}</p>
+    <div class="controls">
+      <label><strong>k = <span id="kval-${uid}">${k}</span></strong></label>
+      <input type="range" id="ksl-${uid}" min="${el.k_min ?? -2}" max="${el.k_max ?? 8}" step="0.1" value="${k}" style="width:220px;">
+    </div>
+    <canvas id="${cId}" width="680" height="360"></canvas>
+    <div id="info-${uid}" style="font-size:0.9rem; color:var(--muted);"></div>
+    <div style="margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);">
+      <label><strong>Skriv dine løsninger (adskilt af komma):</strong></label><br>
+      <div style="display:flex; gap:0.5rem; margin-top:0.4rem; flex-wrap:wrap;">
+        <input type="text" id="losn-${uid}" placeholder="Fx -2, 2">
+        <button class="btn no-print" id="btn-${uid}">Tjek mit svar</button>
+      </div>
+      <div id="fb-${uid}" class="feedback"></div>
+    </div>
+  `;
+
+  function tegn() {
+    const canvas = document.getElementById(cId);
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const xMin = -4, xMax = 4, yMin = -3, yMax = 7;
+    const toPxX = x => ((x - xMin) / (xMax - xMin)) * w;
+    const toPxY = y => h - ((y - yMin) / (yMax - yMin)) * h;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let x = -4; x <= 4; x++) { ctx.beginPath(); ctx.moveTo(toPxX(x), 0); ctx.lineTo(toPxX(x), h); ctx.stroke(); }
+    for (let y = -3; y <= 7; y++) { ctx.beginPath(); ctx.moveTo(0, toPxY(y)); ctx.lineTo(w, toPxY(y)); ctx.stroke(); }
+
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, toPxY(0)); ctx.lineTo(w, toPxY(0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toPxX(0), 0); ctx.lineTo(toPxX(0), h); ctx.stroke();
+
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let px = 0; px <= w; px++) {
+      const x = xMin + (px / w) * (xMax - xMin);
+      const y = x * x;
+      if (px === 0) ctx.moveTo(px, toPxY(y)); else ctx.lineTo(px, toPxY(y));
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(0, toPxY(k)); ctx.lineTo(w, toPxY(k)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const info = document.getElementById(`info-${uid}`);
+    if (k > 0) {
+      const r = Math.sqrt(k);
+      [-r, r].forEach(rx => {
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath(); ctx.arc(toPxX(rx), toPxY(k), 6, 0, Math.PI * 2); ctx.fill();
+      });
+      info.innerHTML = `Ved <strong>k = ${k.toFixed(1)}</strong> er der <strong>2 skæringspunkter</strong>: x ≈ ${(-r).toFixed(2)} og x ≈ ${r.toFixed(2)}.`;
+    } else if (Math.abs(k) < 0.05) {
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath(); ctx.arc(toPxX(0), toPxY(0), 6, 0, Math.PI * 2); ctx.fill();
+      info.innerHTML = `Ved <strong>k = 0</strong> er der <strong>1 skæringspunkt</strong>: x = 0.`;
+    } else {
+      info.innerHTML = `Ved <strong>k = ${k.toFixed(1)}</strong> er der <strong>ingen skæringspunkter</strong>.`;
+    }
+  }
+
+  card.querySelector(`#ksl-${uid}`).addEventListener('input', e => {
+    k = parseFloat(e.target.value);
+    card.querySelector(`#kval-${uid}`).textContent = k.toFixed(1);
+    tegn();
+  });
+
+  card.querySelector(`#btn-${uid}`).addEventListener('click', () => {
+    const input = card.querySelector(`#losn-${uid}`).value;
+    const nums = input.split(/[,;\s]+/).map(s => parseFloat(s.replace(',', '.'))).filter(n => !isNaN(n)).sort((a,b) => a-b);
+    const facit = (el.facit_numre || []).slice().sort((a,b) => a-b);
+    const fb = card.querySelector(`#fb-${uid}`);
+    const match = nums.length === facit.length && nums.every((v, i) => Math.abs(v - facit[i]) < 0.05);
+    fb.className = 'feedback ' + (match ? 'ok' : 'warn');
+    fb.textContent = match ? 'Rigtigt! Du fandt alle løsninger.' : 'Ikke helt endnu. Tjek begge sider af y-aksen for skæringspunkter.';
+  });
+
+  setTimeout(tegn, 0);
+}
+
+// === INTERAKTIV: HÆLDNINGSFELT (y' = k*y) ===
+function bygHaeldningsfelt(card, uid, el) {
+  let k = el.k_start ?? 0.4;
+  let pkt = { x: 0, y: 1 };
+  const cId = `canvas-${uid}`;
+  card.innerHTML = `
+    <h2 style="margin-top:0">${badge(el.kode)}${el.titel || 'Interaktivt hældningsfelt'}</h2>
+    <p>${el.instruktion || ''}</p>
+    <div class="controls">
+      <label><strong>k = <span id="kval-${uid}">${k}</span></strong></label>
+      <input type="range" id="ksl-${uid}" min="${el.k_min ?? -1}" max="${el.k_max ?? 1}" step="0.1" value="${k}" style="width:220px;">
+    </div>
+    <canvas id="${cId}" class="interactive" width="680" height="360"></canvas>
+    <div id="info-${uid}" style="font-size:0.9rem; color:var(--muted);"></div>
+  `;
+
+  function tegn() {
+    const canvas = document.getElementById(cId);
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    const xMin = -4, xMax = 4, yMin = -3, yMax = 7;
+    const toPxX = x => ((x - xMin) / (xMax - xMin)) * w;
+    const toPxY = y => h - ((y - yMin) / (yMax - yMin)) * h;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+    for (let x = -4; x <= 4; x++) { ctx.beginPath(); ctx.moveTo(toPxX(x), 0); ctx.lineTo(toPxX(x), h); ctx.stroke(); }
+    for (let y = -3; y <= 7; y++) { ctx.beginPath(); ctx.moveTo(0, toPxY(y)); ctx.lineTo(w, toPxY(y)); ctx.stroke(); }
+
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, toPxY(0)); ctx.lineTo(w, toPxY(0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toPxX(0), 0); ctx.lineTo(toPxX(0), h); ctx.stroke();
+
+    ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.4;
+    for (let x = xMin + 0.25; x <= xMax; x += 0.5) {
+      for (let y = yMin + 0.25; y <= yMax; y += 0.5) {
+        const slope = k * y;
+        const len = 0.18;
+        const dx = len / Math.sqrt(1 + slope * slope);
+        const dy = slope * dx;
+        ctx.beginPath(); ctx.moveTo(toPxX(x - dx), toPxY(y - dy)); ctx.lineTo(toPxX(x + dx), toPxY(y + dy)); ctx.stroke();
+      }
+    }
+
+    ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    for (let px = 0; px <= w; px++) {
+      const x = xMin + (px / w) * (xMax - xMin);
+      const y = pkt.y * Math.exp(k * (x - pkt.x));
+      if (px === 0) ctx.moveTo(px, toPxY(y)); else ctx.lineTo(px, toPxY(y));
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath(); ctx.arc(toPxX(pkt.x), toPxY(pkt.y), 6, 0, Math.PI * 2); ctx.fill();
+    document.getElementById(`info-${uid}`).innerHTML =
+      `Begyndelsespunkt: <strong>(${pkt.x.toFixed(1)}, ${pkt.y.toFixed(1)})</strong> • k = ${k.toFixed(1)}`;
+  }
+
+  card.querySelector(`#ksl-${uid}`).addEventListener('input', e => {
+    k = parseFloat(e.target.value);
+    card.querySelector(`#kval-${uid}`).textContent = k.toFixed(1);
+    tegn();
+  });
+
+  setTimeout(() => {
+    const canvas = document.getElementById(cId);
+    canvas.addEventListener('click', e => {
+      const rect = canvas.getBoundingClientRect();
+      const px = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const py = (e.clientY - rect.top) * (canvas.height / rect.height);
+      pkt = { x: -4 + (px / canvas.width) * 8, y: 7 - (py / canvas.height) * 10 };
+      tegn();
+    });
+    tegn();
+  }, 0);
+}
+
+// === SAMMENFATNING & POINTER ===
+function bygSammenfatning(card, uid, el) {
+  const pointerHtml = (el.pointer || []).map(p =>
+    `<div class="point-item">${badge(p.kode)}${p.tekst}</div>`
+  ).join('');
+  card.innerHTML = `
+    <h2 style="margin-top:0">Formulér med egne ord</h2>
+    <p>${el.sporgsmal || ''}</p>
+    <textarea id="pointe-${uid}" placeholder="Skriv din egen forklaring her..."></textarea>
+    <div style="margin-top:0.75rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+      <button class="btn no-print" id="aibtn-${uid}">Tjek min pointe (AI-feedback)</button>
+      ${pointerHtml ? `<button class="btn btn-secondary no-print" id="pbtn-${uid}">Vis/skjul lærerens pointer</button>` : ''}
+    </div>
+    <div id="fb-${uid}" class="feedback"></div>
+    ${pointerHtml ? `<div id="pboks-${uid}" style="display:none; margin-top:1rem;">${pointerHtml}</div>` : ''}
+  `;
+  card.querySelector(`#pointe-${uid}`).addEventListener('input', e => {
+    elevSvar[uid] = { titel: el.sporgsmal, svar: e.target.value };
+  });
+  card.querySelector(`#aibtn-${uid}`).addEventListener('click', () => {
+    const text = card.querySelector(`#pointe-${uid}`).value.trim();
+    const fb = card.querySelector(`#fb-${uid}`);
+    fb.className = 'feedback ' + (text ? 'ok' : 'warn');
+    fb.textContent = text
+      ? 'Demo-feedback: Godt formuleret! Sammenlign evt. med lærerens pointer.'
+      : 'Skriv først din egen forklaring i feltet ovenfor.';
+  });
+  if (pointerHtml) {
+    card.querySelector(`#pbtn-${uid}`).addEventListener('click', () => {
+      const b = card.querySelector(`#pboks-${uid}`);
+      b.style.display = b.style.display === 'none' ? 'block' : 'none';
+    });
+  }
+}
+
+// === RAPPORT-EKSPORT MED ALLE GRAFER ===
+function downloadRapport() {
+  const grafer = Array.from(document.querySelectorAll('canvas')).map((c, i) =>
+    `<h3>Graf ${i + 1}</h3><img src="${c.toDataURL('image/png')}" alt="Graf ${i + 1}"/>`
+  ).join('');
+  const svarHtml = Object.values(elevSvar).map(s =>
+    `<h3>${s.titel}</h3><p>${(s.svar || '(Ingen besvarelse)').replace(/\n/g, '<br>')}</p>`
+  ).join('');
+  const html = `<!DOCTYPE html><html lang="da"><head><meta charset="UTF-8"><title>Rapport - ${aktivOvelse.titel}</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.5;} img{max-width:100%;border:1px solid #ccc;border-radius:8px;margin-bottom:1rem;}</style></head>
+  <body><h1>${aktivOvelse.titel}</h1><p><strong>Elev:</strong> ${elevNavn || 'Ikke angivet'}</p><hr>
+  ${svarHtml || '<p>Ingen skriftlige svar indtastet.</p>'}
+  ${grafer ? `<h2>Grafer</h2>${grafer}` : ''}</body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = `rapport_${aktivOvelse.id || 'ovelse'}.html`;
+  a.click();
+}
+
+function eksportJSON() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(aktivOvelse, null, 2)], { type: 'application/json' }));
+  a.download = `${(aktivOvelse.id || 'ovelse').toLowerCase()}.json`;
+  a.click();
+}
+
+// === HENT ØVELSER AUTOMATISK FRA ovelser/oversigt.json ===
+async function hentOvelseFraFil(filnavn) {
+  try {
+    const res = await fetch(`ovelser/${filnavn}.json?t=${Date.now()}`);
+    if (!res.ok) throw new Error('Fil ikke fundet');
+    const data = await res.json();
+    indlaesOvelse(data);
+  } catch (err) {
+    alert(`Kunne ikke indlæse "ovelser/${filnavn}.json". Tjek filnavnet i oversigt.json.`);
+  }
+}
+
+async function startMotor() {
+  const select = document.getElementById('ovelse-select');
+  const valgtFraUrl = new URLSearchParams(window.location.search).get('ovelse');
+  try {
+    const res = await fetch(`ovelser/oversigt.json?t=${Date.now()}`);
+    if (!res.ok) throw new Error('oversigt.json mangler');
+    const liste = await res.json();
+    select.innerHTML = liste.map(item => `<option value="${item.fil}">${item.titel}</option>`).join('');
+    const startFil = valgtFraUrl && liste.some(i => i.fil === valgtFraUrl) ? valgtFraUrl : liste[0].fil;
+    select.value = startFil;
+    hentOvelseFraFil(startFil);
+  } catch (err) {
+    select.innerHTML = `<option value="fallback">Ligninger: x² = 4 (backup)</option>`;
+    indlaesOvelse(FALLBACK_OVELSE);
+  }
+  select.addEventListener('change', e => {
+    if (e.target.value === 'fallback') indlaesOvelse(FALLBACK_OVELSE);
+    else hentOvelseFraFil(e.target.value);
+  });
+}
+
+startMotor();
+</script>
+</body>
+</html>
